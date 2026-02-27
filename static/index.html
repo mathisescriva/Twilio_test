@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gilbert — Téléphone</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 2rem 1rem;
+        }
+        h1 { font-size: 1.5rem; font-weight: 600; margin-bottom: 0.25rem; }
+        .subtitle { color: #64748b; font-size: 0.875rem; margin-bottom: 2rem; }
+
+        .status {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.375rem 0.75rem;
+            border-radius: 999px;
+            font-size: 0.8rem;
+            font-weight: 500;
+            margin-bottom: 2rem;
+        }
+        .status .dot {
+            width: 8px; height: 8px; border-radius: 50%;
+        }
+        .status.offline { background: #1e293b; color: #94a3b8; }
+        .status.offline .dot { background: #ef4444; }
+        .status.online { background: #064e3b; color: #6ee7b7; }
+        .status.online .dot { background: #10b981; }
+
+        .phone-card {
+            background: #1e293b;
+            border-radius: 1rem;
+            padding: 1.5rem;
+            width: 100%;
+            max-width: 360px;
+            margin-bottom: 1.5rem;
+        }
+
+        .phone-input-group {
+            display: flex;
+            gap: 0.5rem;
+            margin-bottom: 1rem;
+        }
+        .phone-input-group input {
+            flex: 1;
+            padding: 0.75rem 1rem;
+            background: #0f172a;
+            border: 1px solid #334155;
+            border-radius: 0.5rem;
+            color: #e2e8f0;
+            font-size: 1.1rem;
+            font-family: 'SF Mono', monospace;
+            outline: none;
+        }
+        .phone-input-group input:focus { border-color: #3b82f6; }
+
+        .btn {
+            padding: 0.75rem 1.25rem;
+            border: none;
+            border-radius: 0.5rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+            width: 100%;
+        }
+        .btn:disabled { opacity: 0.4; cursor: not-allowed; }
+        .btn-call { background: #10b981; color: white; }
+        .btn-call:hover:not(:disabled) { background: #059669; }
+        .btn-hangup { background: #ef4444; color: white; }
+        .btn-hangup:hover:not(:disabled) { background: #dc2626; }
+        .btn-record { background: #1e293b; border: 2px solid #334155; color: #e2e8f0; }
+        .btn-record:hover:not(:disabled) { border-color: #f59e0b; }
+        .btn-record.recording { background: #7f1d1d; border-color: #ef4444; color: #fca5a5; animation: pulse 1.5s infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+        .btn-accept { background: #10b981; color: white; flex: 1; }
+        .btn-reject { background: #ef4444; color: white; flex: 1; }
+
+        .call-actions { display: flex; gap: 0.5rem; margin-top: 0.75rem; }
+
+        .incoming-banner {
+            display: none;
+            background: #1e3a5f;
+            border: 1px solid #3b82f6;
+            border-radius: 0.75rem;
+            padding: 1rem 1.25rem;
+            margin-bottom: 1rem;
+            text-align: center;
+        }
+        .incoming-banner.visible { display: block; }
+        .incoming-banner .caller { font-size: 1.1rem; font-weight: 600; margin-bottom: 0.75rem; }
+
+        .active-call {
+            display: none;
+            text-align: center;
+            padding: 1rem 0;
+        }
+        .active-call.visible { display: block; }
+        .call-timer { font-size: 2rem; font-weight: 300; font-family: 'SF Mono', monospace; margin: 0.5rem 0; }
+        .call-with { color: #94a3b8; font-size: 0.875rem; margin-bottom: 1rem; }
+
+        .idle-view { text-align: center; }
+
+        .recordings-card {
+            background: #1e293b;
+            border-radius: 1rem;
+            padding: 1.25rem;
+            width: 100%;
+            max-width: 360px;
+        }
+        .recordings-card h3 { font-size: 0.9rem; color: #94a3b8; margin-bottom: 0.75rem; }
+        .recording-item {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.5rem 0;
+            border-bottom: 1px solid #334155;
+            font-size: 0.8rem;
+        }
+        .recording-item:last-child { border-bottom: none; }
+        .recording-item .meta { color: #64748b; }
+        .no-recordings { color: #475569; font-size: 0.85rem; text-align: center; padding: 1rem 0; }
+
+        .logs {
+            width: 100%;
+            max-width: 360px;
+            margin-top: 1rem;
+            font-family: 'SF Mono', monospace;
+            font-size: 0.7rem;
+            color: #475569;
+            max-height: 120px;
+            overflow-y: auto;
+        }
+        .logs div { padding: 2px 0; }
+    </style>
+</head>
+<body>
+    <h1>Gilbert</h1>
+    <p class="subtitle">Téléphone avec enregistrement à la demande</p>
+
+    <div id="status" class="status offline">
+        <span class="dot"></span>
+        <span id="status-text">Connexion...</span>
+    </div>
+
+    <div class="phone-card">
+        <!-- Incoming call banner -->
+        <div id="incoming-banner" class="incoming-banner">
+            <div class="caller" id="caller-id">Appel entrant...</div>
+            <div class="call-actions">
+                <button class="btn btn-accept" onclick="acceptCall()">Décrocher</button>
+                <button class="btn btn-reject" onclick="rejectCall()">Refuser</button>
+            </div>
+        </div>
+
+        <!-- Idle view -->
+        <div id="idle-view" class="idle-view">
+            <div class="phone-input-group">
+                <input type="tel" id="phone-number" placeholder="+33 6 XX XX XX XX" />
+            </div>
+            <button class="btn btn-call" id="btn-call" onclick="makeCall()" disabled>
+                Appeler
+            </button>
+        </div>
+
+        <!-- Active call view -->
+        <div id="active-call" class="active-call">
+            <div class="call-with" id="call-with"></div>
+            <div class="call-timer" id="call-timer">00:00</div>
+            <button class="btn btn-record" id="btn-record" onclick="toggleRecording()">
+                Enregistrer
+            </button>
+            <div class="call-actions">
+                <button class="btn btn-hangup" onclick="hangUp()">Raccrocher</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="recordings-card">
+        <h3>Enregistrements</h3>
+        <div id="recordings-list">
+            <div class="no-recordings">Aucun enregistrement</div>
+        </div>
+    </div>
+
+    <div class="logs" id="logs"></div>
+
+    <script src="https://cdn.jsdelivr.net/npm/@twilio/voice-sdk@2.13.0/dist/twilio.min.js"></script>
+    <script>
+        let device = null;
+        let activeCall = null;
+        let isRecording = false;
+        let callTimer = null;
+        let callSeconds = 0;
+        let callSid = null;
+
+        function log(msg) {
+            const el = document.getElementById('logs');
+            const d = document.createElement('div');
+            d.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+            el.prepend(d);
+            console.log(msg);
+        }
+
+        async function init() {
+            log('Récupération du token...');
+            const resp = await fetch('/token');
+            const data = await resp.json();
+
+            log('Initialisation du device Twilio (SDK 2.x)...');
+            device = new Twilio.Device(data.token, {
+                codecPreferences: ['opus', 'pcmu'],
+            });
+
+            device.on('registered', () => {
+                log('Device enregistré — connecté à Twilio');
+                setStatus('online', 'Connecté');
+                document.getElementById('btn-call').disabled = false;
+            });
+
+            device.on('error', (twilioError) => {
+                log(`Erreur: ${twilioError.message}`);
+                setStatus('offline', 'Erreur');
+            });
+
+            device.on('incoming', (call) => {
+                log(`Appel entrant de ${call.parameters.From}`);
+                activeCall = call;
+                showIncoming(call.parameters.From);
+
+                call.on('cancel', () => {
+                    log('Appel annulé par l\'appelant');
+                    hideIncoming();
+                    resetCallUI();
+                });
+
+                call.on('disconnect', () => {
+                    log('Appel terminé');
+                    resetCallUI();
+                    loadRecordings();
+                });
+            });
+
+            device.on('unregistered', () => {
+                setStatus('offline', 'Déconnecté');
+            });
+
+            log('Enregistrement du device...');
+            await device.register();
+        }
+
+        function setStatus(state, text) {
+            const el = document.getElementById('status');
+            el.className = `status ${state}`;
+            document.getElementById('status-text').textContent = text;
+        }
+
+        function showIncoming(from) {
+            document.getElementById('caller-id').textContent = `Appel de ${from}`;
+            document.getElementById('incoming-banner').classList.add('visible');
+        }
+
+        function hideIncoming() {
+            document.getElementById('incoming-banner').classList.remove('visible');
+        }
+
+        function acceptCall() {
+            if (!activeCall) return;
+            activeCall.accept();
+            hideIncoming();
+            callSid = activeCall.parameters.CallSid;
+            log(`Appel accepté (CallSid=${callSid})`);
+            startCallUI(activeCall.parameters.From || 'Inconnu');
+        }
+
+        function rejectCall() {
+            if (!activeCall) return;
+            activeCall.reject();
+            hideIncoming();
+            resetCallUI();
+            log('Appel refusé');
+        }
+
+        async function makeCall() {
+            const number = document.getElementById('phone-number').value.trim();
+            if (!number || !device) return;
+
+            log(`Appel sortant vers ${number}...`);
+            activeCall = await device.connect({
+                params: { To: number },
+            });
+
+            activeCall.on('ringing', () => log('Ça sonne...'));
+
+            activeCall.on('accept', () => {
+                callSid = activeCall.parameters.CallSid;
+                log(`Appel connecté (CallSid=${callSid})`);
+            });
+
+            activeCall.on('disconnect', () => {
+                log('Appel terminé');
+                resetCallUI();
+                loadRecordings();
+            });
+
+            activeCall.on('error', (err) => log(`Erreur appel: ${err.message}`));
+
+            startCallUI(number);
+        }
+
+        function hangUp() {
+            if (isRecording) toggleRecording();
+            if (activeCall) {
+                activeCall.disconnect();
+            }
+            if (device) {
+                device.disconnectAll();
+            }
+            resetCallUI();
+        }
+
+        function startCallUI(who) {
+            document.getElementById('idle-view').style.display = 'none';
+            document.getElementById('active-call').classList.add('visible');
+            document.getElementById('call-with').textContent = who;
+            callSeconds = 0;
+            updateTimer();
+            callTimer = setInterval(() => { callSeconds++; updateTimer(); }, 1000);
+        }
+
+        function resetCallUI() {
+            document.getElementById('idle-view').style.display = '';
+            document.getElementById('active-call').classList.remove('visible');
+            hideIncoming();
+            if (callTimer) clearInterval(callTimer);
+            callSeconds = 0;
+            isRecording = false;
+            callSid = null;
+            const btn = document.getElementById('btn-record');
+            btn.classList.remove('recording');
+            btn.textContent = 'Enregistrer';
+        }
+
+        function updateTimer() {
+            const m = String(Math.floor(callSeconds / 60)).padStart(2, '0');
+            const s = String(callSeconds % 60).padStart(2, '0');
+            document.getElementById('call-timer').textContent = `${m}:${s}`;
+        }
+
+        async function toggleRecording() {
+            const btn = document.getElementById('btn-record');
+
+            if (!callSid && activeCall) {
+                callSid = activeCall.parameters?.CallSid;
+            }
+
+            if (!callSid) {
+                log('Impossible de récupérer le CallSid — attendez que l\'appel soit connecté');
+                return;
+            }
+
+            if (!isRecording) {
+                log('Démarrage enregistrement...');
+                const resp = await fetch(`/start-recording?call_sid=${callSid}`, { method: 'POST' });
+                const data = await resp.json();
+                if (data.recording_sid) {
+                    isRecording = true;
+                    btn.classList.add('recording');
+                    btn.textContent = 'Arrêter l\'enregistrement';
+                    log(`Enregistrement démarré (${data.recording_sid})`);
+                } else {
+                    log(`Erreur: ${data.error || 'inconnu'}`);
+                }
+            } else {
+                log('Arrêt enregistrement...');
+                const resp = await fetch(`/stop-recording?call_sid=${callSid}`, { method: 'POST' });
+                await resp.json();
+                isRecording = false;
+                btn.classList.remove('recording');
+                btn.textContent = 'Enregistrer';
+                log('Enregistrement arrêté');
+            }
+        }
+
+        async function loadRecordings() {
+            try {
+                const resp = await fetch('/recordings');
+                const data = await resp.json();
+                const el = document.getElementById('recordings-list');
+                if (!data.length) {
+                    el.innerHTML = '<div class="no-recordings">Aucun enregistrement</div>';
+                    return;
+                }
+                el.innerHTML = data.map(r => {
+                    const date = new Date(r.date).toLocaleString('fr-FR');
+                    const size = (r.size / 1024).toFixed(0);
+                    return `<div class="recording-item">
+                        <span>${r.filename.slice(0, 16)}...</span>
+                        <span class="meta">${size} Ko — ${date}</span>
+                    </div>`;
+                }).join('');
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        document.getElementById('phone-number').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') makeCall();
+        });
+
+        init().catch(err => {
+            log(`Erreur init: ${err.message}`);
+            setStatus('offline', 'Erreur de connexion');
+        });
+        loadRecordings();
+        setInterval(loadRecordings, 10000);
+    </script>
+</body>
+</html>
